@@ -383,6 +383,14 @@ type = "shell"
 command = "~/.config/herdr/clear-pane.sh"
 description = "clear pane + scrollback"
 
+[[keys.command]]
+key = "prefix+shift+m"
+type = "popup"
+command = "~/.config/herdr/move-pane.sh"
+description = "move pane to another tab"
+width = "70%"
+height = "50%"
+
 # Plannotator
 
 # Terminal annotations
