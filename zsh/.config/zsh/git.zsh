@@ -1,10 +1,10 @@
-alias gfom='git fetch origin $(git_main_branch):$(git_main_branch)'
-alias gfomd='git fetch origin && git switch --detach origin/$(git_main_branch)'
-alias gcom='gco $(git_main_branch)'
-alias gwl="git worktree list"
-alias pr="gh pr create --fill"
-alias prd="gh pr create --fill --draft"
-alias gg="git-good-game"
+alias gfom='git fetch origin $(git_main_branch):$(git_main_branch)' # Fast-forward local main from origin
+alias gfomd='git fetch origin && git switch --detach origin/$(git_main_branch)' # Fetch and detach at origin main
+alias gcom='gco $(git_main_branch)' # Checkout the main branch
+alias gwl="git worktree list" # List worktrees
+alias pr="gh pr create --fill" # Open a PR from the commits
+alias prd="gh pr create --fill --draft" # Open a draft PR
+alias gg="git-good-game" # Add all, commit and push
 
 git-good-game() {
   if [ -z "$1" ]; then
@@ -16,17 +16,17 @@ git-good-game() {
   ggpush
 }
 
-prune() {
+prune() { # Delete local branches whose remote is gone
   git fetch -p ; git branch -r | awk '{print $1}' | egrep -v -f /dev/fd/0 <(git branch -vv | grep origin) | awk '{print $1}' | xargs git branch -D
 }
 
-stale() {
+stale() { # List local branches whose remote is gone
   git fetch -p
   git branch -vv | grep ': gone]' | awk '{print $1}'
 }
 
 
-gwa() {
+gwa() { # Add a worktree under .worktrees/ and open it in herdr
   local -a opt_b; zparseopts -D -E b:=opt_b
   [ -z "$1" ] && { echo "usage: gwa [-b <branch>] <branch|slug> [base=main/master]"; return 1; }
   local branch="${opt_b[2]:-$1}" slug="${1##*/}"
@@ -46,7 +46,7 @@ gwa() {
   fi
 }
 
-gwr() {
+gwr() { # Remove a worktree and close its herdr workspace
   [ -z "$1" ] && { echo "usage: gwr <slug|branch|path> [--force]"; return 1; }
   local root; root=$(git rev-parse --path-format=absolute --git-common-dir) || return 1; root=${root%/.git}
   local target="$1"; shift
@@ -66,7 +66,7 @@ gwr() {
   echo "removed $dir"
 }
 
-gwsweep() {
+gwsweep() { # Purge caches left by deleted worktrees, -n only lists them
   local -a junk; junk=(${(f)"$(_gw_junk)"})
   [[ $1 == -n ]] && { print -l $junk; return; }
   _gw_rm $junk || echo "nothing to sweep"

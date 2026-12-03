@@ -12,7 +12,7 @@ macOS terminal setup. Managed with [GNU Stow](https://www.gnu.org/software/stow/
 | herdr plugins | [annotate](https://github.com/plannotator/herdr-annotate) · [claude-tab-rename](https://github.com/oronbz/herdr-claude-tab-rename) · [shepherd](https://github.com/oronbz/shepherd) · [visor](https://github.com/oronbz/visor) |
 | shell | zsh + [oh-my-zsh](https://ohmyz.sh) — `zsh/.zshrc`; `~/.config/zsh` is `$ZSH_CUSTOM`, every `*.zsh` there auto-sourced |
 | prompt | omz `robbyrussell` |
-| plugins | omz: `git` · `macos` · `eza` · `history-substring-search` · brew: zsh-autosuggestions · zsh-syntax-highlighting · zsh-completions |
+| plugins | omz: `git` · `macos` · `eza` · `history-substring-search` · brew: zsh-autosuggestions · zsh-syntax-highlighting · zsh-completions · zsh-you-should-use |
 | tools | fzf · zoxide · eza · bat · lazygit · btop · k9s · yazi |
 | editor | nvim — LazyVim (`nvim`/`lazy`) |
 
@@ -35,7 +35,7 @@ No version manager: node, ruby (`/opt/homebrew/opt/ruby/bin` first in PATH) and 
 ## Layout
 
 ```
-zsh/        .zshrc .zprofile .config/zsh/{path,aliases,git,functions}.zsh
+zsh/        .zshrc .zprofile .config/zsh/{path,aliases,git,ios,misc}.zsh
 ghostty/    .config/ghostty/config
 herdr/      .config/herdr/{config.toml,agent-picker.sh,clear-pane.sh}
 git/        .gitconfig .config/git/ignore
@@ -58,7 +58,10 @@ herdr-plugins.sh   herdr plugins, installed by install.sh
 ## zsh notes
 
 - Startup ~300ms. Profile: prepend `zmodload zsh/zprof` to `.zshrc`, run `zprof`.
-- `cheat` renders the cheat sheet below with glow.
+- `cheat` renders the cheat sheet below with glow, then appends my own aliases and functions; `aliases` shows only those. My own are not listed in this README.
+- They are read from `~/.config/zsh/*.zsh`, one table per file: an `alias x=...` or `x() {` line that ends with ` # description`. A line without one, or an alias overridden later, is left out.
+- `ls` is eza, but falls back to the real `ls` for GNU flags eza rejects (`ls -ltr`).
+- zsh-you-should-use prints a reminder when a typed command has an alias. Silence one with `YSU_IGNORED_ALIASES=(g ...)`.
 - omz owns `compinit`; dump at `~/.oh-my-zsh/cache/.zcompdump-<zsh-version>`, rebuilt when omz revision or `fpath` changes. New tool completion missing? `rm ~/.oh-my-zsh/cache/.zcompdump*`.
 
 ## Cheat sheet
@@ -93,61 +96,23 @@ herdr-plugins.sh   herdr plugins, installed by install.sh
 | `ctrl+x ctrl+e` | edit command line in `$EDITOR` |
 | `z` / `zi` | zoxide jump / interactive |
 
-### git (omz `git` plugin + `git.zsh`)
+### git (omz `git` plugin)
 
 | alias | command |
 |---|---|
 | `gst` · `gd` · `gaa` | status · diff · add --all |
-| `gco` · `gcb` · `gcm` · `gcom` | checkout · checkout -b · checkout main branch · same (main or master) |
+| `gco` · `gcb` · `gcm` | checkout · checkout -b · checkout main branch |
 | `gcmsg` · `gcam` | commit -m · commit -am |
 | `gl` · `gp` · `ggpull` · `ggpush` · `gpsup` | pull · push · pull/push current branch · push --set-upstream |
-| `gfo` · `gfom` | fetch origin · fetch origin main:main (or master:master) |
+| `gfo` | fetch origin |
 | `glog` · `glol` | log graph oneline · log graph pretty |
-| `gbg` · `gbgD` · `stale` · `prune` | list/delete gone branches · same, homegrown |
-| `gwa [-b branch] <slug> [base]` | add worktree under `.worktrees/`, opens in herdr |
-| `gwr <slug\|branch\|path>` | remove worktree, closes herdr workspace |
-| `gwl` · `gwtls` | worktree list |
-| `pr` · `prd` | gh pr create --fill · draft |
-| `gg "msg"` | add . + commit + push |
+| `gbg` · `gbgD` | list/delete gone branches |
+| `gwtls` | worktree list |
 
 ### files & dirs
 
 | alias | command |
 |---|---|
 | `ls` · `la` · `ll` · `lsd` · `ldot` · `lD` | eza variants (dirs first, git, icons) |
-| `f` | yazi |
 | `..` · `...` · `-` · `d` · `1..9` | omz dir stack |
 | `cdf` · `pfd` · `ofd` · `pfs` | cd to Finder dir · print Finder dir · open Finder here · Finder selection |
-
-### tools & apps
-
-| alias | command |
-|---|---|
-| `h` · `v` | herdr · visor |
-| `cc` · `yolo` | claude, skip permissions |
-| `ct` | claude via telegram channel |
-| `vi` · `vim` · `nvim` · `lazy` | LazyVim |
-| `lg` · `top` · `img` | lazygit · btop · chafa preview |
-| `zshc` · `szh` | edit .zshrc · reload |
-| `code` | VS Code here |
-| `bt` | restart bluetooth |
-
-### iOS / Xcode
-
-| fn | does |
-|---|---|
-| `xc` | `xed .` |
-| `derived` | wipe DerivedData |
-| `pi` | `bundle exec pod install` |
-| `cpreviews` | delete SwiftUI preview simulators |
-| `fixschemes` | unsuppress auto-created schemes |
-
-### misc
-
-| fn | does |
-|---|---|
-| `nvimclean` | wipe nvim state + share |
-| `kill_audio` | restart CoreAudio |
-| `dawdl` · `eawdl` | AWDL interface down/up |
-| `brewnew` | installed brews missing from every Brewfile |
-| `cheat` | this |
