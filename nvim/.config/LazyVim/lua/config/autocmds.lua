@@ -23,3 +23,11 @@ vim.api.nvim_create_autocmd("BufReadPost", {
     end
   end,
 })
+
+vim.api.nvim_create_autocmd("BufReadCmd", {
+  group = vim.api.nvim_create_augroup("sourcekit_reference_documents", { clear = true }),
+  pattern = "sourcekit-lsp://*",
+  callback = function(args)
+    require("config.sourcekit").read_reference_document(args)
+  end,
+})
