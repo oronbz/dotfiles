@@ -1,8 +1,8 @@
-xc() { xed . }
-derived() { rm -rfv ~/Library/Developer/Xcode/DerivedData | pv -l -i 0.2 -N "deleted" > /dev/null }
-pi() { bundle exec pod install }
-cpreviews() { xcrun simctl --set previews delete all }
-simstream() {
+xc() { xed . } # Open the folder in Xcode
+derived() { rm -rfv ~/Library/Developer/Xcode/DerivedData | pv -l -i 0.2 -N "deleted" > /dev/null } # Wipe DerivedData
+pi() { bundle exec pod install } # Run pod install through bundler
+cpreviews() { xcrun simctl --set previews delete all } # Delete the SwiftUI preview simulators
+simstream() { # Stream a booted simulator's screen into the terminal, q quits
   local udid=${1:-booted} fmt=${2:-kitty} dir
   if [[ $udid != booted && ! $udid =~ '^[0-9A-Fa-f]{8}-' ]]; then
     udid=$(xcrun simctl list devices booted -j | jq -r --arg n "$1" '[.devices[][] | select(.name == $n)][0].udid // empty')
@@ -22,7 +22,7 @@ simstream() {
     read -rsk1 -u0 -t 0 key && [[ $key == [qQ] ]] && break
   done
 }
-fixschemes() {
+fixschemes() { # Unsuppress auto-created Xcode schemes
   local f suppressed
   find . \( -path "*/DerivedData/*" -o -path "*/Build/*" -o -path "*/.build/*" \) -prune -o -name xcschememanagement.plist -print | while read -r f; do
     suppressed=$(plutil -extract SuppressBuildableAutocreation raw "$f" 2>/dev/null) || continue
@@ -30,21 +30,3 @@ fixschemes() {
   done
   echo "done — restart Xcode to regenerate schemes"
 }
-code() { VSCODE_CWD="$PWD" open -n -b "com.microsoft.VSCode" --args $* }
-
-kill_audio() { sudo kill -9 $(ps -ax | grep coreaudiod | grep -v grep | awk '{print $1}') }
-
-dawdl() { sudo ifconfig awdl0 down }
-eawdl() { sudo ifconfig awdl0 up }
-
-nvimclean() {
-  rm -rf ~/.local/state/nvim
-  rm -rf ~/.local/share/nvim
-}
-
-brewnew() {
-  comm -13 <(grep -hEo '^(tap|brew|cask) "[^"]+"' ~/.dotfiles/Brewfile* | sort -u) \
-    <(brew bundle dump --file=- 2>/dev/null | grep -Eo '^(tap|brew|cask) "[^"]+"' | sort -u)
-}
-
-cheat() { awk '/^## Cheat sheet/{p=1;next} /^## /{p=0} p' ~/.dotfiles/README.md | glow -s tokyo-night -w $((COLUMNS < 110 ? COLUMNS : 110)) - }
