@@ -43,6 +43,7 @@ rex/        .config/rex/{init.lua,popups.lua,worktrees.lua,.luarc.json,types/rex
 git/        .gitconfig .config/git/ignore
 nvim/       .config/LazyVim
 lazygit/
+tuicr/      .config/tuicr/config.toml
 Brewfile           core taps, formulae, casks
 Brewfile.ios       opt-in: Xcode/Swift tooling
 Brewfile.personal  opt-in: my own apps
