@@ -14,6 +14,7 @@ macOS terminal setup. Managed with [GNU Stow](https://www.gnu.org/software/stow/
 | prompt | omz `robbyrussell` |
 | plugins | omz: `git` · `macos` · `eza` · `history-substring-search` · brew: zsh-autosuggestions · zsh-syntax-highlighting · zsh-completions · zsh-you-should-use |
 | tools | fzf · zoxide · eza · bat · lazygit · btop · k9s · yazi |
+| [Rex](https://www.superlogical.com/rex) | terminal multiplexer: plannotator, tuicr and visor popups, worktree tabs (`gwa`/`gwr`, ⇧⌘O); app look in `rex-settings.plist` |
 | editor | nvim — LazyVim (`nvim`/`lazy`) |
 
 ## Install
@@ -24,7 +25,7 @@ git clone git@github.com:oronbz/dotfiles.git ~/.dotfiles
 ~/.dotfiles/install.sh --all      # or pick: --ios, --personal
 ```
 
-Installs Homebrew + `Brewfile` (core) and whichever opt-in groups you choose: `Brewfile.ios` (Xcode/Swift tooling) and `Brewfile.personal` (my own apps). Without a terminal and without flags it installs core only. Then it clones oh-my-zsh, creates `~/.config/zsh/secrets.zsh` from the example (fill it in), seeds `~/.gitconfig.local` with your git identity (taken from your existing global config, else prompted), stows every package, and installs the herdr plugins in `herdr-plugins.sh` (annotate, claude-tab-rename, shepherd, visor).
+Installs Homebrew + `Brewfile` (core) and whichever opt-in groups you choose: `Brewfile.ios` (Xcode/Swift tooling) and `Brewfile.personal` (my own apps). Without a terminal and without flags it installs core only. Rex has no cask, so it downloads Rex's latest DMG into `/Applications` when the app is missing; Rex updates itself after that. Then it clones oh-my-zsh, creates `~/.config/zsh/secrets.zsh` from the example (fill it in), seeds `~/.gitconfig.local` with your git identity (taken from your existing global config, else prompted), stows every package, and installs the herdr plugins in `herdr-plugins.sh` (annotate, claude-tab-rename, shepherd, visor).
 
 Existing dotfiles that would collide are moved to `~/.dotfiles-backup/<timestamp>/`, never overwritten. Merge what you still need into `~/.config/zsh/work.zsh` (shell) or `~/.gitconfig.local` (git) — both are auto-loaded and gitignored.
 
@@ -38,6 +39,7 @@ No version manager: node, ruby (`/opt/homebrew/opt/ruby/bin` first in PATH) and 
 zsh/        .zshrc .zprofile .config/zsh/{path,aliases,git,ios,misc}.zsh
 ghostty/    .config/ghostty/config
 herdr/      .config/herdr/{config.toml,agent-picker.sh,clear-pane.sh}
+rex/        .config/rex/{init.lua,popups.lua,worktrees.lua,.luarc.json,types/rex.lua}
 git/        .gitconfig .config/git/ignore
 nvim/       .config/LazyVim
 lazygit/
@@ -45,6 +47,8 @@ Brewfile           core taps, formulae, casks
 Brewfile.ios       opt-in: Xcode/Swift tooling
 Brewfile.personal  opt-in: my own apps
 herdr-plugins.sh   herdr plugins, installed by install.sh
+rex-settings.py    Rex app font, theme and layout: export | import
+rex-settings.plist what rex-settings.py exports; imported by install.sh
 ```
 
 ## Day to day
@@ -53,6 +57,7 @@ herdr-plugins.sh   herdr plugins, installed by install.sh
 - New config: `mkdir -p ~/.dotfiles/<pkg>/.config/<pkg>`, move the file in, `cd ~/.dotfiles && stow --no-folding <pkg>`.
 - After `brew install`: `brewnew` lists what's installed but in no Brewfile; paste each line into the right one (`brew bundle dump` would flatten the groups). npm/go/mas skipped via `HOMEBREW_BUNDLE_DUMP_NO_*` in `path.zsh`. Dump silently drops formulae from untrusted taps — `brew trust --tap <user/repo>` first, then they land as `trusted: true`.
 - Secrets live in `~/.config/zsh/secrets.zsh`, work-machine env/functions in `~/.config/zsh/work.zsh`; auto-sourced like the rest, both gitignored, never in this repo.
+- Rex: `init.lua` is stowed; the app's font, theme and layout live in macOS preferences instead. After changing them in Rex, run `./rex-settings.py export` and commit `rex-settings.plist`. Only look-and-feel keys are exported; server, Tailscale and sync settings stay local. `plannotator-tui rex install` writes `~/.config/rex/plannotator/`, untracked.
 - Git identity (`user.name`/`user.email`) and any other machine-local git config live in `~/.gitconfig.local`, included from `.gitconfig`. Nothing personal in the tracked `.gitconfig`.
 
 ## zsh notes
