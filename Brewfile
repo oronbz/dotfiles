@@ -59,6 +59,8 @@ brew "ripgrep"
 brew "stow"
 # Parser generator tool
 brew "tree-sitter-cli"
+# Code review TUI with vim keybindings
+brew "tuicr"
 # Extremely fast Python package installer and resolver, written in Rust
 brew "uv"
 # JavaScript package manager
