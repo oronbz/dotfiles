@@ -16,14 +16,34 @@ local function focused_dir(ctx)
   return decode(url:gsub("^file://[^/]*", ""))
 end
 
-local function find_layer(label)
+local function floating_layers()
+  local ids = {}
   local view = rex.session.view{}
   for _, window in ipairs(view and view.windows or {}) do
     for _, layer in ipairs(window.layers or {}) do
-      for _, block in ipairs(layer.blocks or {}) do
-        if layer.kind == "floating" and block.label == label then return layer.layer_id end
-      end
+      if layer.kind == "floating" then ids[layer.layer_id] = true end
     end
+  end
+  return ids
+end
+
+-- Floating layer each action last opened, by action name.
+local opened = {}
+
+local function toggling(name, run)
+  return function(ctx, args)
+    local layer = opened[name]
+    opened[name] = nil
+    if layer and floating_layers()[layer] then
+      rex.session.close_layer{ layer_id = layer }
+      return
+    end
+    local before = floating_layers()
+    local result = run(ctx, args)
+    for id in pairs(floating_layers()) do
+      if not before[id] then opened[name] = id end
+    end
+    return result
   end
 end
 
@@ -42,35 +62,44 @@ local function open(label, command, ctx, size)
   if err ~= nil then error(label .. ": " .. tostring(err), 0) end
 end
 
+-- Every action registered inside `register` toggles the popup it opens.
+function M.toggling(register)
+  local action = rex.action
+  rex.action = function(spec)
+    spec.run = toggling(spec.name, spec.run)
+    return action(spec)
+  end
+  local ok, err = pcall(register)
+  rex.action = action
+  if not ok then error(err, 0) end
+end
+
 function M.setup()
-  rex.action{
-    name = "tuicr_popup",
-    title = "tuicr: Review Changes",
-    category = "Review",
-    run = function(ctx)
-      open("tuicr", { "/bin/sh", "-c", path .. [[
+  M.toggling(function()
+    rex.action{
+      name = "tuicr_popup",
+      title = "tuicr: Review Changes",
+      category = "Review",
+      run = function(ctx)
+        open("tuicr", { "/bin/sh", "-c", path .. [[
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
   printf 'tuicr: %s is not a git repository. Press Enter to close.' "$PWD"
   read -r _
   exit 1
 fi
 exec tuicr]] }, ctx, 0.9)
-    end,
-  }
+      end,
+    }
 
-  rex.action{
-    name = "visor_toggle",
-    title = "Visor: Toggle",
-    category = "Visor",
-    run = function(ctx)
-      local layer = find_layer("visor")
-      if layer then
-        rex.session.close_layer{ layer_id = layer }
-      else
+    rex.action{
+      name = "visor_toggle",
+      title = "Visor: Toggle",
+      category = "Visor",
+      run = function(ctx)
         open("visor", { "/bin/sh", "-c", path .. "exec visor" }, ctx, 0.9)
-      end
-    end,
-  }
+      end,
+    }
+  end)
 
   rex.bind("ctrl+cmd+r", "tuicr_popup")
   rex.bind("shift+cmd+g", "visor_toggle")
