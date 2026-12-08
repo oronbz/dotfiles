@@ -10,10 +10,16 @@
 	<true/>
 	<key>Workspace.activityGrouping</key>
 	<string>priority</string>
+	<key>Workspace.appIcon</key>
+	<string>shell</string>
 	<key>Workspace.appIconVisibility</key>
 	<string>dockOnly</string>
 	<key>Workspace.appearance</key>
 	<string>system</string>
+	<key>Workspace.cursorShader</key>
+	<string>warp</string>
+	<key>Workspace.cursorShadersEnabled</key>
+	<true/>
 	<key>Workspace.customThemes</key>
 	<data>
 	W3siY3JlYXRlZEF0Ijo4MTYxMTY1MzcuNzAzOTQ2LCJwYWxldHRlIjp7InBhbGV0dGVI
@@ -1078,6 +1084,8 @@
 	</data>
 	<key>Workspace.darkThemeID</key>
 	<string>custom-2E1F808B-EF62-496F-A5A2-125AE12D49AC</string>
+	<key>Workspace.experiments.isAdvancedAppearanceEnabled</key>
+	<false/>
 	<key>Workspace.experiments.usesNewQuickSwitcher</key>
 	<true/>
 	<key>Workspace.inactivePaneFadeMode</key>
@@ -1110,6 +1118,8 @@
 	<real>14.0</real>
 	<key>Workspace.terminalFontStyle</key>
 	<string>Bold</string>
+	<key>Workspace.terminalSmoothScrolling</key>
+	<false/>
 	<key>Workspace.usesStandardInactiveWindowPaneStyles</key>
 	<true/>
 	<key>rex.developer-mode-enabled</key>
