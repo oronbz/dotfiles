@@ -12,7 +12,7 @@ import tempfile
 
 DOMAIN = "com.superlogical.rex"
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rex-settings.plist")
-EXTRA = {"RexAppUpdateChannel", "SUAutomaticallyUpdate", "SUEnableAutomaticChecks"}
+EXTRA = {"RexAppUpdateChannel", "SUAutomaticallyUpdate", "SUEnableAutomaticChecks", "rex.developer-mode-enabled"}
 STATE = {
     "Workspace.activityGroupingResetToPriority",
     "Workspace.lastFocusedSession",

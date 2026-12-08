@@ -1,5 +1,5 @@
 rex.bind("cmd+k", "com.superlogical.terminal.clear")
-rex.bind("cmd+o", "session.switch")
+rex.bind("cmd+o", "pane.go_to")
 rex.bind("cmd+shift+r", "session.rename")
 rex.bind("ctrl+cmd+t", "client.tab.rename")
 
