@@ -26,7 +26,7 @@ stale() { # List local branches whose remote is gone
 }
 
 
-gwa() { # Add a worktree under .worktrees/ and open it in herdr
+gwa() { # Add a worktree under .worktrees/ and open it in herdr or a Rex tab
   local -a opt_b; zparseopts -D -E b:=opt_b
   [ -z "$1" ] && { echo "usage: gwa [-b <branch>] <branch|slug> [base=main/master]"; return 1; }
   local branch="${opt_b[2]:-$1}" slug="${1##*/}"
@@ -41,12 +41,14 @@ gwa() { # Add a worktree under .worktrees/ and open it in herdr
   command -v zoxide >/dev/null && zoxide add "$dir"
   if [ "${HERDR_ENV:-}" = 1 ]; then
     herdr worktree open --cwd "$root" --path "$dir" --label "$slug" --focus >/dev/null 2>&1
+  elif [ -n "${REX_BLOCK:-}${REX_SESSION:-}" ]; then
+    rex do worktree_tab path="$dir" label="$slug" >/dev/null
   else
     cd "$dir"
   fi
 }
 
-gwr() { # Remove a worktree and close its herdr workspace
+gwr() { # Remove a worktree and close its herdr workspace or Rex panes
   [ -z "$1" ] && { echo "usage: gwr <slug|branch|path> [--force]"; return 1; }
   local root; root=$(git rev-parse --path-format=absolute --git-common-dir) || return 1; root=${root%/.git}
   local target="$1"; shift
@@ -61,6 +63,8 @@ gwr() { # Remove a worktree and close its herdr workspace
       | while read -r ws; do herdr workspace close "$ws" >/dev/null 2>&1; done
   fi
   git worktree remove "$@" "$dir" || return 1
+  [ -n "${REX_BLOCK:-}${REX_SESSION:-}" ] && rex do worktree_close path="$dir" keep="${REX_BLOCK:-}" >/dev/null
+  [[ $PWD == $dir || $PWD == $dir/* ]] && cd "$root"
   command -v zoxide >/dev/null && zoxide remove "$dir" 2>/dev/null
   _gw_rm ${(f)"$(_gw_junk "$dir")"}
   echo "removed $dir"

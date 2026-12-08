@@ -1,4 +1,5 @@
 tap "oronbz/tap", trusted: true
+tap "plannotator/tap"
 tap "ungive/media-control"
 # Improved shell history for zsh, bash, fish and nushell
 brew "atuin"
@@ -48,6 +49,8 @@ brew "media-control"
 brew "neovim"
 # Open-source, cross-platform JavaScript runtime environment
 brew "node"
+# Annotate Markdown in the terminal and send the review to your agent
+brew "plannotator/tap/plannotator-tui"
 # Monitor data's progress through a pipe
 brew "pv"
 # Search tool like grep and The Silver Searcher
