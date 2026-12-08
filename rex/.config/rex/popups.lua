@@ -49,7 +49,7 @@ end
 
 local function open(label, command, ctx, size)
   local margin = (1 - size) / 2
-  local _, err = rex.session.new_layer{
+  local layer, err = rex.session.new_layer{
     -- Rex docks a floating pane on the side its centre leans to; a centred one docks left.
     bounds = { margin + 0.001, margin, size, size },
     focus = true,
@@ -60,6 +60,25 @@ local function open(label, command, ctx, size)
     },
   }
   if err ~= nil then error(label .. ": " .. tostring(err), 0) end
+  return layer
+end
+
+-- A small unfocused pane with a spinner; close it with rex.session.close_layer.
+local function loading(text)
+  local layer = rex.session.new_layer{
+    bounds = { 0.351, 0.45, 0.3, 0.06 },
+    focus = false,
+    layout = rex.layout.block{
+      flavor = terminal .. ".shell",
+      label = "loading",
+      options = { command = { "/bin/sh", "-c", [[
+printf '\033[?25l'
+while :; do
+  for f in ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏; do printf '\r %s %s' "$f" "$0"; sleep 0.08; done
+done]], text } },
+    },
+  }
+  return layer and layer.layer_id
 end
 
 -- Every action registered inside `register` toggles the popup it opens.
@@ -92,6 +111,41 @@ exec tuicr]] }, ctx, 0.9)
     }
 
     rex.action{
+      name = "review_requests_pick",
+      title = "tuicr: Review Requests…",
+      category = "Review",
+      keywords = "pull request pr reviewer requested github gh",
+      run = function(ctx)
+        local spinner = loading("Loading review requests…")
+        local r, err = rex.exec({ "/bin/sh", "-c", path .. [[
+exec gh search prs --review-requested=@me --state=open --sort=updated --limit=100 \
+  --json repository,number,title,author,updatedAt,url,isDraft]] }, { timeout = 30 })
+        if spinner then rex.session.close_layer{ layer_id = spinner } end
+        if r == nil then error("review requests: " .. tostring(err), 0) end
+        if not r.ok then error("review requests: " .. ((r.stderr ~= "" and r.stderr) or r.stdout):gsub("%s+$", ""), 0) end
+        local prs = rex.json.decode(r.stdout) or {}
+        if #prs == 0 then error("review requests: no open pull requests are waiting for your review", 0) end
+        local items = {}
+        for _, pr in ipairs(prs) do
+          items[#items + 1] = {
+            id = pr.url,
+            title = (pr.isDraft and "[draft] " or "") .. pr.title,
+            subtitle = pr.repository.name .. " #" .. pr.number .. " · " .. pr.author.login,
+            detail = pr.updatedAt:sub(1, 10),
+            icon = "branch",
+          }
+        end
+        local url = rex.ui.pick{ title = "Review requests · " .. #prs, placeholder = "Filter pull requests", items = items }
+        if type(url) ~= "string" then return end
+        -- Closing the picker hands focus back to the pane it opened from, after this popup took it.
+        -- Config actions have no timers, so the popup takes focus back itself once that has happened.
+        open("tuicr", { "/bin/sh", "-c", path .. [[
+(sleep 0.15; rex focus "$REX_BLOCK" >/dev/null 2>&1) &
+exec tuicr pr "$0"]], url }, ctx, 0.9)
+      end,
+    }
+
+    rex.action{
       name = "visor_toggle",
       title = "Visor: Toggle",
       category = "Visor",
@@ -102,6 +156,7 @@ exec tuicr]] }, ctx, 0.9)
   end)
 
   rex.bind("ctrl+cmd+r", "tuicr_popup")
+  rex.bind("ctrl+shift+cmd+r", "review_requests_pick")
   rex.bind("shift+cmd+g", "visor_toggle")
 end
 
