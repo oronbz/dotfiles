@@ -549,6 +549,8 @@
 	</data>
 	<key>Workspace.darkThemeID</key>
 	<string>custom-2E1F808B-EF62-496F-A5A2-125AE12D49AC</string>
+	<key>Workspace.experiments.usesNewQuickSwitcher</key>
+	<true/>
 	<key>Workspace.inactivePaneFadeMode</key>
 	<string>both</string>
 	<key>Workspace.lightThemeID</key>
@@ -574,6 +576,8 @@
 	<key>Workspace.terminalFontStyle</key>
 	<string>Bold</string>
 	<key>Workspace.usesStandardInactiveWindowPaneStyles</key>
+	<true/>
+	<key>rex.developer-mode-enabled</key>
 	<true/>
 </dict>
 </plist>
