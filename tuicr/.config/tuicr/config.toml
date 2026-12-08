@@ -1,5 +1,4 @@
 q_quits = true
-comment_vim = true
 
 comment_types = [
   { id = "agent", label = "agent", color = "#c678dd", definition = "for the agent: a question to answer or a change to make; deleted once handled, never submitted" },
