@@ -1,3 +1,5 @@
+q_quits = true
+
 comment_types = [
   { id = "agent", label = "agent", color = "#c678dd", definition = "for the agent: a question to answer or a change to make; deleted once handled, never submitted" },
   { id = "pr", label = "comment", color = "yellow", definition = "for the PR owner; the agent never acts on it" },
