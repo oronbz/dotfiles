@@ -28,6 +28,20 @@
           "ctrl+`"
         ],
         "source" : "settings"
+      },
+      {
+        "action" : "client.palette.toggle",
+        "keys" : [
+          "cmd+p"
+        ],
+        "source" : "settings"
+      },
+      {
+        "action" : "pane.go_to",
+        "keys" : [
+          "cmd+o"
+        ],
+        "source" : "settings"
       }
     ],
     "name" : "settings",
@@ -48,6 +62,18 @@
         "action" : "session.new.on_host",
         "keys" : [
           "alt+cmd+n"
+        ]
+      },
+      {
+        "action" : "pane.go_to",
+        "keys" : [
+          "cmd+p"
+        ]
+      },
+      {
+        "action" : "client.palette.toggle",
+        "keys" : [
+          "shift+cmd+p"
         ]
       }
     ]
