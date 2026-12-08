@@ -4,6 +4,7 @@ alias rl="exec zsh -l" # Restart zsh
 
 alias h="herdr" # Open herdr
 alias v="visor" # Open visor
+alias t="tuicr" # Review changes
 alias cc="claude --dangerously-skip-permissions" # Claude, skip permissions
 alias yolo="claude --dangerously-skip-permissions" # Claude, skip permissions
 alias ct="claude --channels plugin:telegram@claude-plugins-official" # Claude via the Telegram channel
