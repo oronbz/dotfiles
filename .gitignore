@@ -3,3 +3,4 @@
 **/work.zsh
 *.bak
 *.log
+__pycache__/
