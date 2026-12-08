@@ -30,7 +30,8 @@ end
 local function open(label, command, ctx, size)
   local margin = (1 - size) / 2
   local _, err = rex.session.new_layer{
-    bounds = { margin, margin, size, size },
+    -- Rex docks a floating pane on the side its centre leans to; a centred one docks left.
+    bounds = { margin + 0.001, margin, size, size },
     focus = true,
     layout = rex.layout.block{
       flavor = terminal .. ".shell",
