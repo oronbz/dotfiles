@@ -9,8 +9,7 @@ font-codepoint-map = U+25D0-U+25D3=Menlo
 font-codepoint-map = U+2720-U+2727,U+2729-U+273F=Menlo
 theme = "Catppuccin Mocha"
 cursor-style = bar
-font-size = 14
-font-style = Bold
+font-size = 16
 background-opacity = 0.95
 background-blur-radius = 40
 #background = 000000

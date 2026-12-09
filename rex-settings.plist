@@ -11,7 +11,7 @@
 	<key>Workspace.activityGrouping</key>
 	<string>priority</string>
 	<key>Workspace.appIcon</key>
-	<string>shell</string>
+	<string>default</string>
 	<key>Workspace.appIconVisibility</key>
 	<string>dockOnly</string>
 	<key>Workspace.appearance</key>
@@ -1088,10 +1088,16 @@
 	<false/>
 	<key>Workspace.experiments.usesNewQuickSwitcher</key>
 	<true/>
+	<key>Workspace.inactivePaneContentOpacity</key>
+	<real>1.0</real>
 	<key>Workspace.inactivePaneFadeMode</key>
 	<string>both</string>
+	<key>Workspace.inactivePaneSurfaceOpacity</key>
+	<real>0.7</real>
 	<key>Workspace.lightThemeID</key>
 	<string>merino-light</string>
+	<key>Workspace.showsActivePaneBorder</key>
+	<true/>
 	<key>Workspace.sidebarPosition</key>
 	<string>left</string>
 	<key>Workspace.sidebarShowsActivity</key>
@@ -1115,10 +1121,12 @@
 	<key>Workspace.terminalFontName</key>
 	<string>Maple Mono NF</string>
 	<key>Workspace.terminalFontPointSize</key>
-	<real>14.0</real>
-	<key>Workspace.terminalFontStyle</key>
-	<string>Bold</string>
+	<real>16.0</real>
+	<key>Workspace.terminalFontSmoothing</key>
+	<false/>
 	<key>Workspace.terminalSmoothScrolling</key>
+	<false/>
+	<key>Workspace.terminalUseThemePalette</key>
 	<false/>
 	<key>Workspace.usesStandardInactiveWindowPaneStyles</key>
 	<true/>
