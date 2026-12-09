@@ -97,7 +97,7 @@ end
 local function run_zsh(fn, args, dir)
   local argv = { "/bin/zsh", "-lic", fn .. ' "$@"', fn }
   for _, a in ipairs(args) do argv[#argv + 1] = a end
-  local r, err = rex.exec(argv, { cwd = dir, timeout = 180, env = { REX_SESSION = false, REX_BLOCK = false, HERDR_ENV = false } })
+  local r, err = rex.exec(argv, { cwd = dir, timeout = 180, env = { REX_BLOCK = false, HERDR_ENV = false } })
   if r == nil then error(fn .. ": " .. tostring(err), 0) end
   return r
 end

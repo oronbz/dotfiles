@@ -41,7 +41,7 @@ gwa() { # Add a worktree under .worktrees/ and open it in herdr or a Rex tab
   command -v zoxide >/dev/null && zoxide add "$dir"
   if [ "${HERDR_ENV:-}" = 1 ]; then
     herdr worktree open --cwd "$root" --path "$dir" --label "$slug" --focus >/dev/null 2>&1
-  elif [ -n "${REX_BLOCK:-}${REX_SESSION:-}" ]; then
+  elif [ -n "${REX_BLOCK:-}" ]; then
     rex do worktree_tab path="$dir" label="$slug" >/dev/null
   else
     cd "$dir"
@@ -63,7 +63,7 @@ gwr() { # Remove a worktree and close its herdr workspace or Rex panes
       | while read -r ws; do herdr workspace close "$ws" >/dev/null 2>&1; done
   fi
   git worktree remove "$@" "$dir" || return 1
-  [ -n "${REX_BLOCK:-}${REX_SESSION:-}" ] && rex do worktree_close path="$dir" keep="${REX_BLOCK:-}" >/dev/null
+  [ -n "${REX_BLOCK:-}" ] && rex do worktree_close path="$dir" keep="${REX_BLOCK:-}" >/dev/null
   [[ $PWD == $dir || $PWD == $dir/* ]] && cd "$root"
   command -v zoxide >/dev/null && zoxide remove "$dir" 2>/dev/null
   _gw_rm ${(f)"$(_gw_junk "$dir")"}
