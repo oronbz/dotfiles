@@ -10,4 +10,4 @@ comment_type_prefix = false
 
 [export]
 exclude_types = ["pr", "none"]
-intro = "Only act on AGENT comments: answer or do each one, then delete it. COMMENT comments are for the PR owner: never act on them."
+intro = "Answer or do each comment below, then delete it so it is never submitted."
