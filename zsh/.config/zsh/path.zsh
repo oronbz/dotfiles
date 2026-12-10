@@ -14,6 +14,7 @@ path=(
   "$HOME/.local/bin"
   "$BUN_INSTALL/bin"
   /opt/homebrew/opt/ruby/bin
+  /opt/homebrew/opt/rustup/bin
   /opt/homebrew/bin
   $path
   "$ANDROID_HOME/platform-tools"
