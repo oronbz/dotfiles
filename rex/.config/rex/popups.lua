@@ -3,6 +3,7 @@
 local M = {}
 
 local terminal = "com.superlogical.terminal"
+local popup_size = 0.96
 local path = "PATH=$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH; "
 
 local function decode(s)
@@ -106,7 +107,7 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
   read -r _
   exit 1
 fi
-exec tuicr]] }, ctx, 0.9)
+exec tuicr]] }, ctx, popup_size)
       end,
     }
 
@@ -141,7 +142,7 @@ exec gh search prs --review-requested=@me --state=open --sort=updated --limit=10
         -- Config actions have no timers, so the popup takes focus back itself once that has happened.
         open("tuicr", { "/bin/sh", "-c", path .. [[
 (sleep 0.15; rex focus "$REX_BLOCK" >/dev/null 2>&1) &
-exec tuicr pr "$0"]], url }, ctx, 0.9)
+exec tuicr pr "$0"]], url }, ctx, popup_size)
       end,
     }
 
@@ -150,7 +151,7 @@ exec tuicr pr "$0"]], url }, ctx, 0.9)
       title = "Visor: Toggle",
       category = "Visor",
       run = function(ctx)
-        open("visor", { "/bin/sh", "-c", path .. "exec visor" }, ctx, 0.9)
+        open("visor", { "/bin/sh", "-c", path .. "exec visor" }, ctx, popup_size)
       end,
     }
   end)
