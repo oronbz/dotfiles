@@ -55,6 +55,10 @@ bindkey '^ ' autosuggest-accept
 
 source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 source /opt/homebrew/share/zsh-you-should-use/you-should-use.plugin.zsh
+# zsh truncates preexec's $2; only $3 holds the full expanded command
+_ysu_check_full() { _check_aliases "$1" "$3" }
+add-zsh-hook -d preexec _check_aliases
+add-zsh-hook preexec _ysu_check_full
 
 HISTORY_SUBSTRING_SEARCH_ENSURE_UNIQUE=1
 HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_FOUND=''
