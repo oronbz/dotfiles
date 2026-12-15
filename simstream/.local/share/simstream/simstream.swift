@@ -133,6 +133,7 @@ final class Capture: @unchecked Sendable {
   private var picked: String?
   private var mirrored: String?
   private var lastBooted: [Simulator] = []
+  private var serverPort: UInt16?
   private var openSocket: Int32?
 
   init(wanted: String?, slot: ContentSlot) {
@@ -142,6 +143,8 @@ final class Capture: @unchecked Sendable {
 
   var current: String? { lock.withLock { mirrored } }
   var booted: [Simulator] { lock.withLock { lastBooted } }
+  /// Port of the server being streamed from, nil while there is none to send touches to.
+  var port: UInt16? { lock.withLock { serverPort } }
 
   func pick(_ simulator: Simulator) {
     lock.withLock {
@@ -175,7 +178,9 @@ final class Capture: @unchecked Sendable {
         simulator.startStreamServer()
       }
       if let port = simulator.streamPort {
+        lock.withLock { serverPort = port }
         stream(port: port)
+        lock.withLock { serverPort = nil }
         attempted = nil
         _ = wake.wait(timeout: .now() + 0.5)
       } else if let data = simulator.screenshot() {
@@ -251,19 +256,49 @@ final class Screen: @unchecked Sendable {
   private var shown: Int?
   private let lock = NSLock()
   private(set) var frames = 0
+  private var phone: CGRect?
+  private var menuRows: Range<Int>?
 
   func open() {
     tcgetattr(STDIN_FILENO, &original)
     var raw = original
     cfmakeraw(&raw)
     tcsetattr(STDIN_FILENO, TCSANOW, &raw)
-    write("\u{1B}[?1049h\u{1B}[?25l\u{1B}[2J\u{1B}]2;simstream\u{07}")
+    write("\u{1B}[?1049h\u{1B}[?25l\u{1B}[2J\u{1B}]2;simstream\u{07}\(mouseOn)")
   }
 
   func close() {
     lock.lock()
-    write("\u{1B}_Ga=d,d=A,q=2\u{1B}\\\u{1B}[?25h\u{1B}[?1049l")
+    write("\u{1B}[?1016l\u{1B}[?1006l\u{1B}[?1002l\u{1B}_Ga=d,d=A,q=2\u{1B}\\\u{1B}[?25h\u{1B}[?1049l")
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &original)
+  }
+
+  // Drags in pixels where the terminal can, else in cells; the last request asks which.
+  private let mouseOn = "\u{1B}[?1002h\u{1B}[?1006h\u{1B}[?1016h\u{1B}[?1016$p"
+
+  /// A mouse position in cells, from the pixels or the 1-based cell the terminal reports.
+  func cell(x: Int, y: Int, inPixels: Bool) -> CGPoint {
+    var size = winsize()
+    guard inPixels, ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0, size.ws_xpixel > 0, size.ws_ypixel > 0 else {
+      return CGPoint(x: Double(x) - 0.5, y: Double(y) - 0.5)
+    }
+    return CGPoint(
+      x: Double(x) * Double(size.ws_col) / Double(size.ws_xpixel),
+      y: Double(y) * Double(size.ws_row) / Double(size.ws_ypixel))
+  }
+
+  /// Where a cell position falls on the mirrored screen, from 0 to 1 on each axis inside it.
+  func phonePoint(_ cell: CGPoint) -> CGPoint? {
+    lock.withLock {
+      phone.map { CGPoint(x: (cell.x - $0.minX) / $0.width, y: (cell.y - $0.minY) / $0.height) }
+    }
+  }
+
+  func menuIndex(_ cell: CGPoint) -> Int? {
+    lock.withLock {
+      guard let menuRows, menuRows.contains(Int(cell.y)) else { return nil }
+      return Int(cell.y) - menuRows.lowerBound
+    }
   }
 
   private var memoryName: String { "/simstream-\(getpid())-\(sequence)" }
@@ -285,6 +320,8 @@ final class Screen: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     shown = nil
+    phone = nil
+    menuRows = nil
     write("\u{1B}_Ga=d,d=A,q=2\u{1B}\\\u{1B}[2J\u{1B}[H\(message)")
   }
 
@@ -319,6 +356,8 @@ final class Screen: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     shown = nil
+    phone = nil
+    menuRows = top + 1..<top + 1 + menu.simulators.count
     write(output)
   }
 
@@ -386,6 +425,12 @@ final class Screen: @unchecked Sendable {
     output += "\u{1B}[?2026l"
     write(output)
     shown = id
+    menuRows = nil
+    let columnsPerPixel = Double(boxColumns) / Double(pixelWidth), rowsPerPixel = Double(boxRows) / Double(pixelHeight)
+    phone = CGRect(
+      x: Double(column - 1) + Double(target.minX) * columnsPerPixel,
+      y: Double(row - 1) + Double(target.minY) * rowsPerPixel,
+      width: Double(width) * columnsPerPixel, height: Double(height) * rowsPerPixel)
     frames += 1
     lock.unlock()
     // The terminal answers once it has read the shared memory, which is then safe to remove.
@@ -414,7 +459,7 @@ func clearCorners(of screen: CGRect, in context: CGContext) {
 let usage = """
   usage: simstream [--stats] [simulator name or UDID]
   Mirrors a booted simulator in a terminal with kitty graphics.
-  s picks another booted simulator, q quits.
+  Click taps, drag swipes, h goes Home. s picks another booted simulator, q quits.
   """
 var arguments = Array(CommandLine.arguments.dropFirst())
 if arguments.contains("-h") || arguments.contains("--help") {
@@ -520,12 +565,112 @@ final class Picker: @unchecked Sendable {
   }
 }
 
+/// Sends one finger's touches to the simulator-server being streamed from.
+final class Finger: @unchecked Sendable {
+  private enum Phase: String { case down = "Down", move = "Move", up = "Up" }
+
+  private let queue = DispatchQueue(label: "simstream.touch", qos: .userInteractive)
+  private var socket: URLSessionWebSocketTask?
+  private var port: UInt16?
+  private var pressed: Date?
+  private var last = CGPoint.zero
+  // Injected touches don't trigger the Home gesture, so a drag up from the bottom edge is held back for goHome.
+  private var homeDrag: CGPoint?
+  private var sequence = 0
+
+  func press(_ point: CGPoint) {
+    queue.async { [self] in
+      guard pressed == nil, homeDrag == nil, let port = capture.port, connect(to: port) else { return }
+      if point.y > 0.985 {
+        homeDrag = point
+      } else {
+        begin(point)
+      }
+    }
+  }
+
+  func drag(_ point: CGPoint) {
+    queue.async { [self] in
+      if let start = homeDrag, abs(point.x - start.x) > 0.1 {
+        homeDrag = nil
+        begin(start)
+      }
+      if pressed != nil { send(.move, point) }
+    }
+  }
+
+  func lift(_ point: CGPoint? = nil) {
+    queue.async { [self] in
+      if let start = homeDrag {
+        homeDrag = nil
+        if let point, point.y < 0.9 { return pressHome() }
+        begin(start)
+      }
+      guard let pressed else { return }
+      // iOS drops a tap shorter than this, which a trackpad's tap to click sends.
+      let remaining = 0.05 + pressed.timeIntervalSinceNow
+      if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+      send(.up, point ?? last)
+      self.pressed = nil
+    }
+  }
+
+  func goHome() {
+    queue.async { [self] in
+      if let port = capture.port, connect(to: port) { pressHome() }
+    }
+  }
+
+  private func begin(_ point: CGPoint) {
+    pressed = Date()
+    send(.down, point)
+  }
+
+  private func pressHome() {
+    for direction in ["Down", "Up"] {
+      send(#""cmd":"button","button":"home","direction":"\#(direction)""#)
+      Thread.sleep(forTimeInterval: 0.05)
+    }
+  }
+
+  private func connect(to port: UInt16) -> Bool {
+    if self.port == port, let socket, socket.state == .running { return true }
+    socket?.cancel()
+    guard let url = URL(string: "ws://127.0.0.1:\(port)/ws") else { return false }
+    let socket = URLSession.shared.webSocketTask(with: url)
+    self.socket = socket
+    self.port = port
+    socket.resume()
+    drain(socket)
+    return true
+  }
+
+  private func drain(_ socket: URLSessionWebSocketTask) {
+    socket.receive { [weak self] result in
+      guard case .success = result else { return socket.cancel() }
+      self?.drain(socket)
+    }
+  }
+
+  private func send(_ phase: Phase, _ point: CGPoint) {
+    last = CGPoint(x: min(1, max(0, point.x)), y: min(1, max(0, point.y)))
+    send(#""cmd":"touch","type":"\#(phase.rawValue)","x":\#(last.x),"y":\#(last.y),"second_x":null,"second_y":null"#)
+  }
+
+  private func send(_ fields: String) {
+    sequence += 1
+    socket?.send(.string(#"{"id":"\#(sequence)",\#(fields)}"#)) { _ in }
+  }
+}
+
 enum Key {
   case up, down, enter, escape, acknowledgement
+  case press(x: Int, y: Int), drag(x: Int, y: Int), lift(x: Int, y: Int)
+  case reportsPixels(Bool)
   case character(Character)
 }
 
-/// Splits terminal input into keys and the terminal's replies to drawn images.
+/// Splits terminal input into keys, mouse events and the terminal's replies.
 struct KeyReader {
   private var pending: [UInt8] = []
 
@@ -545,14 +690,43 @@ struct KeyReader {
           if previous == 0x1B, byte == UInt8(ascii: "\\") { return .acknowledgement }
           previous = byte
         }
-      case UInt8(ascii: "["), UInt8(ascii: "O"):
+      case UInt8(ascii: "O"):
+        if let key = arrow(take()) { return key }
+      case UInt8(ascii: "["):
+        var parameters: [UInt8] = []
         while let byte = take() {
-          if byte == UInt8(ascii: "A") { return .up }
-          if byte == UInt8(ascii: "B") { return .down }
-          if (0x40...0x7E).contains(byte) { break }
+          guard (0x40...0x7E).contains(byte) else {
+            parameters.append(byte)
+            continue
+          }
+          if let key = arrow(byte) ?? report(String(decoding: parameters, as: UTF8.self), final: byte) { return key }
+          break
         }
       default: break
       }
+    }
+  }
+
+  private func arrow(_ byte: UInt8?) -> Key? {
+    switch byte {
+    case UInt8(ascii: "A"): .up
+    case UInt8(ascii: "B"): .down
+    default: nil
+    }
+  }
+
+  private func report(_ parameters: String, final: UInt8) -> Key? {
+    if final == UInt8(ascii: "y"), parameters.hasPrefix("?1016;") {
+      return .reportsPixels(parameters == "?1016;1$")
+    }
+    let values = parameters.dropFirst().split(separator: ";").compactMap { Int($0) }
+    guard parameters.hasPrefix("<"), values.count == 3 else { return nil }
+    let leftButton = 0, leftDrag = 32
+    switch (values[0], final) {
+    case (leftButton, UInt8(ascii: "M")): return .press(x: values[1], y: values[2])
+    case (leftDrag, UInt8(ascii: "M")): return .drag(x: values[1], y: values[2])
+    case (leftButton, UInt8(ascii: "m")), (leftDrag, UInt8(ascii: "m")): return .lift(x: values[1], y: values[2])
+    default: return nil
     }
   }
 
@@ -574,12 +748,33 @@ struct KeyReader {
 }
 
 let picker = Picker()
+let finger = Finger()
 var keys = KeyReader()
+var reportsPixels = false
+
+func press(_ cell: CGPoint) {
+  if picker.isOpen {
+    if let index = screen.menuIndex(cell) { picker.choose(index) }
+  } else if let point = screen.phonePoint(cell),
+    // Swipes from an edge often start just outside it.
+    (-0.03...1.03).contains(point.x), (-0.02...1.02).contains(point.y) {
+    finger.press(point)
+  }
+}
+
 while let key = keys.next() {
   switch key {
   case .acknowledgement: screen.acknowledge()
   case .character("q"), .character("Q"), .character("\u{3}"): quit()
-  case .character("s") where !picker.isOpen: picker.open()
+  case .reportsPixels(let isOn): reportsPixels = isOn
+  case .press(let x, let y): press(screen.cell(x: x, y: y, inPixels: reportsPixels))
+  case .drag(let x, let y):
+    if let point = screen.phonePoint(screen.cell(x: x, y: y, inPixels: reportsPixels)) { finger.drag(point) }
+  case .lift(let x, let y): finger.lift(screen.phonePoint(screen.cell(x: x, y: y, inPixels: reportsPixels)))
+  case .character("s") where !picker.isOpen:
+    finger.lift()
+    picker.open()
+  case .character("h") where !picker.isOpen: finger.goHome()
   case .down, .character("j"), .character("s"): picker.move(by: 1)
   case .up, .character("k"): picker.move(by: -1)
   case .enter: picker.choose()
