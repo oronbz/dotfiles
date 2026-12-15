@@ -2,5 +2,6 @@
 for last; do :; done
 case "$last" in
   *.png|*.PNG|*.jpg|*.jpeg|*.gif|*.heic|*.pdf) exec open -a Preview "$last" ;;
+  *.mp4|*.MP4|*.mov|*.MOV|*.m4v) exec open -a "QuickTime Player" "$last" ;;
   *) NVIM_APPNAME="${NVIM_APPNAME:-LazyVim}" exec /opt/homebrew/bin/nvim "$@" ;;
 esac
