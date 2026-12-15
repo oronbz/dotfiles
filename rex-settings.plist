@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>RexAppUpdateChannel</key>
-	<string>stable</string>
+	<string>preview</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>
@@ -11,7 +11,7 @@
 	<key>Workspace.activityGrouping</key>
 	<string>priority</string>
 	<key>Workspace.appIcon</key>
-	<string>default</string>
+	<string>shell</string>
 	<key>Workspace.appIconVisibility</key>
 	<string>dockOnly</string>
 	<key>Workspace.appearance</key>
@@ -1098,7 +1098,17 @@
 	<real>0.7</real>
 	<key>Workspace.lightThemeID</key>
 	<string>merino-light</string>
+	<key>Workspace.paneDensity</key>
+	<string>comfortable</string>
+	<key>Workspace.programActivityStatusPreferences</key>
+	<data>
+	eyJkb25lIjp7InNob3dzTm90aWZpY2F0aW9uIjp0cnVlLCJpc0VuYWJsZWQiOnRydWUs
+	ImJhZGdlc0RvY2tJY29uIjp0cnVlLCJwbGF5c1NvdW5kIjp0cnVlLCJzaG93c0luVGFi
+	cyI6dHJ1ZSwic291bmQiOiJyZWFkeSJ9fQ==
+	</data>
 	<key>Workspace.showsActivePaneBorder</key>
+	<true/>
+	<key>Workspace.showsIdleProgramsInActivity</key>
 	<true/>
 	<key>Workspace.sidebarPosition</key>
 	<string>left</string>
@@ -1107,7 +1117,7 @@
 	<key>Workspace.sidebarShowsOnlyOnlineHosts</key>
 	<false/>
 	<key>Workspace.sidebarWidth</key>
-	<real>324.0</real>
+	<real>321.0</real>
 	<key>Workspace.tabBarEdge</key>
 	<string>top</string>
 	<key>Workspace.tabIconTintMode</key>
@@ -1125,6 +1135,8 @@
 	<key>Workspace.terminalFontPointSize</key>
 	<real>16.0</real>
 	<key>Workspace.terminalFontSmoothing</key>
+	<false/>
+	<key>Workspace.terminalImproveTextContrast</key>
 	<false/>
 	<key>Workspace.terminalSmoothScrolling</key>
 	<false/>
