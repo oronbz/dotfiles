@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+source="$HOME/.local/share/simstream"
+build="${XDG_CACHE_HOME:-$HOME/.cache}/simstream"
+
+if [ ! -x "$build/simstream" ] || [ "$source/simstream.swift" -nt "$build/simstream" ] || [ "$source/shm.h" -nt "$build/simstream" ]; then
+  echo "building simstream…"
+  mkdir -p "$build"
+  swiftc -O -import-objc-header "$source/shm.h" "$source/simstream.swift" -o "$build/simstream.$$"
+  mv "$build/simstream.$$" "$build/simstream"
+fi
+exec "$build/simstream" "$@"

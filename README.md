@@ -14,7 +14,7 @@ macOS terminal setup. Managed with [GNU Stow](https://www.gnu.org/software/stow/
 | prompt | omz `robbyrussell` |
 | plugins | omz: `git` · `macos` · `eza` · `history-substring-search` · brew: zsh-autosuggestions · zsh-syntax-highlighting · zsh-completions · zsh-you-should-use |
 | tools | fzf · zoxide · eza · bat · lazygit · btop · k9s · yazi |
-| [Rex](https://www.superlogical.com/rex) | terminal multiplexer: plannotator, tuicr and visor popups, worktree tabs (`gwa`/`gwr`, ⇧⌘O); app look in `rex-settings.plist`, app shortcuts (quick terminal hotkey) in `rex-shortcuts.json` |
+| [Rex](https://www.superlogical.com/rex) | terminal multiplexer: plannotator, tuicr and visor popups, worktree tabs (`gwa`/`gwr`, ⇧⌘O), simulator mirror (`simstream`, ⌃⌘I); app look in `rex-settings.plist`, app shortcuts (quick terminal hotkey) in `rex-shortcuts.json` |
 | editor | nvim — LazyVim (`nvim`/`lazy`) |
 
 ## Install
@@ -39,11 +39,12 @@ No version manager: node, ruby (`/opt/homebrew/opt/ruby/bin` first in PATH) and 
 zsh/        .zshrc .zprofile .config/zsh/{path,aliases,git,ios,misc}.zsh
 ghostty/    .config/ghostty/config
 herdr/      .config/herdr/{config.toml,agent-picker.sh,clear-pane.sh}
-rex/        .config/rex/{init.lua,popups.lua,worktrees.lua,.luarc.json,types/rex.lua}
+rex/        .config/rex/{init.lua,popups.lua,simstream.lua,worktrees.lua,.luarc.json,types/rex.lua}
 git/        .gitconfig .config/git/ignore
 nvim/       .config/LazyVim
 lazygit/
 tuicr/      .config/tuicr/config.toml
+simstream/  .local/bin/simstream, .local/share/simstream/{simstream.swift,shm.h}
 Brewfile           core taps, formulae, casks
 Brewfile.ios       opt-in: Xcode/Swift tooling
 Brewfile.personal  opt-in: my own apps
@@ -59,6 +60,7 @@ rex-shortcuts.json shortcuts recorded in the Rex app, such as global hotkeys
 - New config: `mkdir -p ~/.dotfiles/<pkg>/.config/<pkg>`, move the file in, `cd ~/.dotfiles && stow --no-folding <pkg>`.
 - After `brew install`: `brewnew` lists what's installed but in no Brewfile; paste each line into the right one (`brew bundle dump` would flatten the groups). npm/go/mas skipped via `HOMEBREW_BUNDLE_DUMP_NO_*` in `path.zsh`. Dump silently drops formulae from untrusted taps — `brew trust --tap <user/repo>` first, then they land as `trusted: true`.
 - Secrets live in `~/.config/zsh/secrets.zsh`, work-machine env/functions in `~/.config/zsh/work.zsh`; auto-sourced like the rest, both gitignored, never in this repo.
+- `simstream [name or UDID]` mirrors a booted simulator in any terminal with kitty graphics; `s` lists the booted ones to pick from. ⌃⌘I in Rex asks which one when several are booted. The frames come from Argent's simulator-server; without Argent it falls back to `simctl` screenshots, about one a second. The first run after an edit to its source rebuilds it into `~/.cache/simstream`.
 - Rex: `init.lua` is stowed; the app's font, theme and layout live in macOS preferences instead. After changing them in Rex, run `./rex-settings.py export` and commit `rex-settings.plist` and `rex-shortcuts.json`. A global hotkey, such as the quick terminal's, can only be recorded in the app, not with `rex.bind`. Only look-and-feel keys are exported; server, Tailscale and sync settings stay local. `plannotator-tui rex install` writes `~/.config/rex/plannotator/`, untracked.
 - Git identity (`user.name`/`user.email`) and any other machine-local git config live in `~/.gitconfig.local`, included from `.gitconfig`. Nothing personal in the tracked `.gitconfig`.
 

@@ -16,6 +16,8 @@
 	<string>dockOnly</string>
 	<key>Workspace.appearance</key>
 	<string>system</string>
+	<key>Workspace.balancesSplitsOnCreation</key>
+	<false/>
 	<key>Workspace.cursorShader</key>
 	<string>warp</string>
 	<key>Workspace.cursorShadersEnabled</key>
