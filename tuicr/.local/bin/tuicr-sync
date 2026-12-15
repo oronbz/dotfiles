@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+
+repo="${TUICR_REPO:-$HOME/Developer/tuicr}"
+branch=feat/guided-review
+
+die() { echo "tuicr-sync: $*" >&2; exit 1; }
+
+cd "$repo"
+[ "$(git branch --show-current)" = "$branch" ] || die "check out $branch in $repo first"
+[ -z "$(git status --porcelain --untracked-files=no)" ] || die "$repo has uncommitted changes"
+
+git fetch --quiet --tags upstream
+tag=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+[ -n "$tag" ] || die "no release tag found on upstream"
+
+if git merge-base --is-ancestor "$tag" HEAD; then
+  echo "tuicr-sync: already on $tag"
+  exit 0
+fi
+
+old=$(git rev-parse --short HEAD)
+echo "tuicr-sync: rebasing $branch onto $tag"
+if ! git rebase --quiet "$tag" >/dev/null 2>&1; then
+  conflicts=$(git diff --name-only --diff-filter=U | sed 's/^/  /')
+  git rebase --abort
+  die "conflict rebasing onto $tag, nothing changed:
+$conflicts
+Ask Claude to rebase $branch onto $tag in $repo."
+fi
+
+restore() {
+  git reset --quiet --hard "$old"
+  cargo build --release --quiet 2>/dev/null
+  die "$1 on $tag, rolled back to $old. Ask Claude to fix $branch on $tag."
+}
+
+echo "tuicr-sync: building"
+cargo build --release --quiet 2>/dev/null || restore "build failed"
+echo "tuicr-sync: running tests"
+# Upstream test expects XDG_DATA_HOME, which tuicr ignores on macOS.
+skip=should_render_an_unstaged_rename_without_changing_the_repository
+cargo test --quiet --no-fail-fast -- --skip "$skip" >/dev/null 2>&1 ||
+  restore "cargo test failed (run: cargo test -- --skip $skip)"
+TUICR_BIN=target/release/tuicr uv run --quiet --python 3.14 e2e/run.py guide/ >/dev/null ||
+  restore "guide e2e failed (run: TUICR_BIN=target/release/tuicr uv run --python 3.14 e2e/run.py guide/)"
+
+git push --quiet --force-with-lease origin "$branch"
+echo "tuicr-sync: $(target/release/tuicr --version) with guided reviews, pushed (previous commit: $old)"
