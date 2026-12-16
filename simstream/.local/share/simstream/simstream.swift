@@ -124,6 +124,20 @@ final class ContentSlot: @unchecked Sendable {
   }
 }
 
+extension Data {
+  func firstRange(of pattern: Data, from start: Int) -> Range<Int>? {
+    withUnsafeBytes { bytes in
+      pattern.withUnsafeBytes { pattern in
+        guard let base = bytes.baseAddress, start < bytes.count,
+          let match = memmem(base + start, bytes.count - start, pattern.baseAddress!, pattern.count)
+        else { return nil }
+        let offset = UnsafeRawPointer(match) - base
+        return offset..<offset + pattern.count
+      }
+    }
+  }
+}
+
 /// Feeds the slot with the screen of one booted simulator at a time.
 final class Capture: @unchecked Sendable {
   private let wanted: String?
@@ -237,8 +251,8 @@ final class Capture: @unchecked Sendable {
       let count = recv(socket, &chunk, chunk.count, 0)
       guard count > 0 else { return }
       buffer.append(contentsOf: chunk[..<count])
-      while let tail = buffer.range(of: end, in: scanned..<buffer.count) {
-        if let head = buffer.range(of: start, in: 0..<tail.lowerBound) {
+      while let tail = buffer.firstRange(of: end, from: scanned) {
+        if let head = buffer.firstRange(of: start, from: 0), head.lowerBound < tail.lowerBound {
           slot.put(Data(buffer[head.lowerBound..<tail.upperBound]))
         }
         buffer = Data(buffer[tail.upperBound...])
@@ -253,7 +267,12 @@ final class Screen: @unchecked Sendable {
   private let acknowledged = DispatchSemaphore(value: 0)
   private var original = termios()
   private var sequence = 0
-  private var shown: Int?
+  private struct Shown {
+    let layout: Layout
+    let pixels: [UInt8]
+  }
+  private var shown: Shown?
+  private var parity = [Int](repeating: 0, count: Layout.stripLimit)
   private let lock = NSLock()
   private(set) var frames = 0
   private var phone: CGRect?
@@ -301,9 +320,11 @@ final class Screen: @unchecked Sendable {
     }
   }
 
-  private var memoryName: String { "/simstream-\(getpid())-\(sequence)" }
+  private func memoryName(_ sequence: Int) -> String { "/simstream-\(getpid())-\(sequence)" }
 
-  func releaseMemory() { shm_unlink(memoryName) }
+  func releaseMemory() {
+    for sequence in sequence - Layout.stripLimit + 1...sequence { shm_unlink(memoryName(sequence)) }
+  }
 
   func acknowledge() { acknowledged.signal() }
 
@@ -378,63 +399,116 @@ final class Screen: @unchecked Sendable {
     let boxColumns = min(columns, Int((imageWidth * scale / cellWidth).rounded(.up)))
     let boxRows = min(rows, Int((imageHeight * scale / cellHeight).rounded(.up)))
 
-    // The terminal's GPU does the scaling; a small pane only gets a cheaper decode.
+    // Whole pixels per cell, so strips meet without seams; never more than the stream has.
+    let layout = Layout(
+      column: (columns - boxColumns) / 2 + 1, row: (rows - boxRows) / 2 + 1, columns: boxColumns, rows: boxRows,
+      cellWidth: Int((cellWidth / max(1, scale)).rounded()), cellHeight: Int((cellHeight / max(1, scale)).rounded()))
+    let width = imageWidth * scale * Double(layout.cellWidth) / cellWidth
+    let height = imageHeight * scale * Double(layout.cellHeight) / cellHeight
+    let target = CGRect(
+      x: ((Double(layout.pixelWidth) - width) / 2).rounded(.down),
+      y: ((Double(layout.pixelHeight) - height) / 2).rounded(.down),
+      width: width.rounded(.down), height: height.rounded(.down))
+
     let subsampling = scale <= 0.25 ? 4 : scale <= 0.5 ? 2 : 1
     let options = [kCGImageSourceSubsampleFactor: subsampling, kCGImageSourceShouldCache: false] as [CFString: Any]
     guard let image = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) else { return }
-    let width = image.width, height = image.height
-    let pixelScale = scale * Double(subsampling)
-    let pixelWidth = max(width, Int(Double(boxColumns) * cellWidth / pixelScale))
-    let pixelHeight = max(height, Int(Double(boxRows) * cellHeight / pixelScale))
-
-    sequence += 1
-    let name = memoryName
-    let length = pixelWidth * pixelHeight * 4
-    let descriptor = shm_create(name)
-    guard descriptor >= 0 else { return }
-    defer {
-      Darwin.close(descriptor)
-      shm_unlink(name)
+    let bytesPerRow = layout.pixelWidth * 4
+    var pixels = [UInt8](repeating: 0, count: bytesPerRow * layout.pixelHeight)
+    let isDrawn = pixels.withUnsafeMutableBytes { memory in
+      guard let context = CGContext(
+        data: memory.baseAddress, width: layout.pixelWidth, height: layout.pixelHeight, bitsPerComponent: 8,
+        bytesPerRow: bytesPerRow,
+        space: image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+      else { return false }
+      context.interpolationQuality = .medium
+      context.setBlendMode(.copy)
+      context.draw(image, in: target)
+      clearCorners(of: target, in: context)
+      return true
     }
-    guard ftruncate(descriptor, off_t(length)) == 0,
-      let memory = mmap(nil, length, PROT_READ | PROT_WRITE, MAP_SHARED, descriptor, 0), memory != MAP_FAILED
-    else { return }
-    defer { munmap(memory, length) }
-    guard let context = CGContext(
-      data: memory, width: pixelWidth, height: pixelHeight, bitsPerComponent: 8, bytesPerRow: pixelWidth * 4,
-      space: image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!,
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-    else { return }
-    let target = CGRect(
-      x: (pixelWidth - width) / 2, y: (pixelHeight - height) / 2, width: width, height: height)
-    context.interpolationQuality = .none
-    context.setBlendMode(.copy)
-    context.draw(image, in: target)
-    clearCorners(of: target, in: context)
+    guard isDrawn else { return }
 
-    let id = sequence % 2 + 1
-    let column = (columns - boxColumns) / 2 + 1, row = (rows - boxRows) / 2 + 1
-    let payload = Data(name.utf8).base64EncodedString()
     while acknowledged.wait(timeout: .now()) == .success {}
     lock.lock()
-    var output = "\u{1B}[?2026h\u{1B}[\(row);\(column)H"
-    if shown == nil { output += "\u{1B}[2J" }
-    output += "\u{1B}_Ga=T,t=s,f=32,s=\(pixelWidth),v=\(pixelHeight),S=\(length),i=\(id),p=1,"
-    output += "c=\(boxColumns),r=\(boxRows),C=1;\(payload)\u{1B}\\"
-    if let shown, shown != id { output += "\u{1B}_Ga=d,d=I,i=\(shown),q=2\u{1B}\\" }
+    let isRedraw = shown?.layout != layout
+    let changed = layout.strips.indices.filter { index in
+      guard !isRedraw, let shown else { return true }
+      let bytes = layout.bytes(of: layout.strips[index])
+      return pixels[bytes].withUnsafeBytes { new in
+        shown.pixels[bytes].withUnsafeBytes { old in memcmp(new.baseAddress!, old.baseAddress!, bytes.count) != 0 }
+      }
+    }
+    shown = Shown(layout: layout, pixels: pixels)
+    menuRows = nil
+    let columnsPerPixel = 1 / Double(layout.cellWidth), rowsPerPixel = 1 / Double(layout.cellHeight)
+    phone = CGRect(
+      x: Double(layout.column - 1) + target.minX * columnsPerPixel,
+      y: Double(layout.row - 1) + target.minY * rowsPerPixel,
+      width: target.width * columnsPerPixel, height: target.height * rowsPerPixel)
+    frames += 1
+    guard !changed.isEmpty else { return lock.unlock() }
+
+    var output = "\u{1B}[?2026h"
+    if isRedraw { output += "\u{1B}_Ga=d,d=A,q=2\u{1B}\\\u{1B}[2J" }
+    let firstSequence = sequence + 1
+    defer { for sequence in firstSequence...sequence { shm_unlink(memoryName(sequence)) } }
+    for index in changed {
+      let strip = layout.strips[index]
+      let bytes = layout.bytes(of: strip)
+      sequence += 1
+      guard share(pixels[bytes], as: memoryName(sequence)) else {
+        shown = nil
+        return lock.unlock()
+      }
+      let old = 2 * index + 1 + parity[index], new = 2 * index + 2 - parity[index]
+      parity[index] = 1 - parity[index]
+      let reply = index == changed.last ? "" : ",q=2"
+      output += "\u{1B}[\(layout.row + strip.lowerBound);\(layout.column)H"
+      output += "\u{1B}_Ga=T,t=s,f=32,s=\(layout.pixelWidth),v=\(strip.count * layout.cellHeight),S=\(bytes.count),"
+      output += "i=\(new),p=1,c=\(layout.columns),r=\(strip.count),C=1\(reply);"
+      output += "\(Data(memoryName(sequence).utf8).base64EncodedString())\u{1B}\\"
+      if !isRedraw { output += "\u{1B}_Ga=d,d=I,i=\(old),q=2\u{1B}\\" }
+    }
     output += "\u{1B}[?2026l"
     write(output)
-    shown = id
-    menuRows = nil
-    let columnsPerPixel = Double(boxColumns) / Double(pixelWidth), rowsPerPixel = Double(boxRows) / Double(pixelHeight)
-    phone = CGRect(
-      x: Double(column - 1) + Double(target.minX) * columnsPerPixel,
-      y: Double(row - 1) + Double(target.minY) * rowsPerPixel,
-      width: Double(width) * columnsPerPixel, height: Double(height) * rowsPerPixel)
-    frames += 1
     lock.unlock()
     // The terminal answers once it has read the shared memory, which is then safe to remove.
     _ = acknowledged.wait(timeout: .now() + 1)
+  }
+
+  private func share(_ pixels: ArraySlice<UInt8>, as name: String) -> Bool {
+    let descriptor = shm_create(name)
+    guard descriptor >= 0 else { return false }
+    defer { Darwin.close(descriptor) }
+    guard ftruncate(descriptor, off_t(pixels.count)) == 0,
+      let memory = mmap(nil, pixels.count, PROT_READ | PROT_WRITE, MAP_SHARED, descriptor, 0), memory != MAP_FAILED
+    else { return false }
+    defer { munmap(memory, pixels.count) }
+    pixels.withUnsafeBytes { memory.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+    return true
+  }
+}
+
+/// Where the mirrored screen sits in the terminal, cut into strips that are sent only when they change.
+struct Layout: Equatable {
+  static let stripLimit = 16
+
+  let column: Int, row: Int, columns: Int, rows: Int
+  let cellWidth: Int, cellHeight: Int
+
+  var pixelWidth: Int { columns * cellWidth }
+  var pixelHeight: Int { rows * cellHeight }
+
+  var strips: [Range<Int>] {
+    let height = (rows + Self.stripLimit - 1) / Self.stripLimit
+    return stride(from: 0, to: rows, by: height).map { $0..<min(rows, $0 + height) }
+  }
+
+  func bytes(of strip: Range<Int>) -> Range<Int> {
+    let bytesPerRow = pixelWidth * cellHeight * 4
+    return strip.lowerBound * bytesPerRow..<strip.upperBound * bytesPerRow
   }
 }
 
