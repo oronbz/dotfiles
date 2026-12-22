@@ -13,7 +13,7 @@ function M.setup()
     keywords = "file browser folder finder explorer",
     run = function(ctx)
       if panes.close_labelled(label) then return end
-      local _, err = rex.session.new_split{
+      local split, err = rex.session.new_split{
         anchor_id = ctx.block_id,
         direction = "horizontal",
         side = "before",
@@ -26,6 +26,8 @@ function M.setup()
         },
       }
       if err ~= nil then error("files: " .. tostring(err), 0) end
+      -- The browser has no option for hidden files, only this key.
+      rex.block(split.block_ids[1]):input{ parts = { { key = "." } } }
     end,
   }
   rex.bind("shift+cmd+e", "files_toggle")
