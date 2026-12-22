@@ -39,7 +39,7 @@ No version manager: node, ruby (`/opt/homebrew/opt/ruby/bin` first in PATH) and 
 zsh/        .zshrc .zprofile .config/zsh/{path,aliases,git,ios,misc}.zsh
 ghostty/    .config/ghostty/config
 herdr/      .config/herdr/{config.toml,agent-picker.sh,clear-pane.sh}
-rex/        .config/rex/{init.lua,popups.lua,simstream.lua,worktrees.lua,.luarc.json,types/rex.lua}
+rex/        .config/rex/{init.lua,files.lua,panes.lua,popups.lua,simstream.lua,worktrees.lua,.luarc.json,types/rex.lua}
 git/        .gitconfig .config/git/ignore
 nvim/       .config/LazyVim
 lazygit/

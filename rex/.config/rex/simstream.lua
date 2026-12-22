@@ -2,26 +2,10 @@
 
 local M = {}
 
+local panes = require("panes")
 local terminal = "com.superlogical.terminal"
 local label = "simstream"
 local phone_aspect = 0.46
-
-local function active_window()
-  local view = rex.session.view{} or {}
-  for _, window in ipairs(view.windows or {}) do
-    if window.window_id == view.active_window_id then return window end
-  end
-end
-
-local function open_blocks(window)
-  local ids = {}
-  for _, layer in ipairs(window and window.layers or {}) do
-    for _, block in ipairs(layer.blocks or {}) do
-      if block.label == label then ids[#ids + 1] = block.block_id end
-    end
-  end
-  return ids
-end
 
 -- Share of the pane's width a phone as tall as the pane needs.
 local function phone_share(block_id)
@@ -59,18 +43,14 @@ function M.setup()
     category = "iOS",
     keywords = "simstream iphone simulator screen",
     run = function(ctx)
-      local blocks = open_blocks(active_window())
-      if #blocks > 0 then
-        for _, id in ipairs(blocks) do rex.block(id):close() end
-        return
-      end
+      if panes.close_labelled(label) then return end
       local sims = booted()
       local udid
       if #sims > 1 then
         udid = rex.ui.pick{ title = "Mirror a simulator", placeholder = "Filter booted simulators", items = sims }
         if type(udid) ~= "string" then return end
       end
-      local command = { "/bin/sh", "-c", 'PATH=$HOME/.local/bin:/opt/homebrew/bin:$PATH exec simstream "$@"', "simstream" }
+      local command = { "simstream" }
       command[#command + 1] = udid
       local _, err = rex.session.new_split{
         anchor_id = ctx.block_id,

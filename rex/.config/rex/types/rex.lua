@@ -128,6 +128,9 @@ local Exec = {}
 ---@param opts? rex.ExecOpts
 ---@return rex.ExecHandle|nil, string?
 function Exec.start(argv, opts) end
+--- The login shell's PATH.
+---@return string|nil, string?
+function Exec.login_path() end
 ---@param argv string[]
 ---@param opts? rex.SessionExecOpts
 ---@return rex.SessionExecResult|nil, string?

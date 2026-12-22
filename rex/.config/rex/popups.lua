@@ -2,20 +2,9 @@
 
 local M = {}
 
+local panes = require("panes")
 local terminal = "com.superlogical.terminal"
 local popup_size = 0.96
-local path = "PATH=$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH; "
-
-local function decode(s)
-  return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
-end
-
-local function focused_dir(ctx)
-  local r = ctx.block_id and rex.block.call(terminal, "pwd", { target = ctx.block_id })
-  local url = r and r.pwd
-  if url == nil then return os.getenv("HOME") end
-  return decode(url:gsub("^file://[^/]*", ""))
-end
 
 local function floating_layers()
   local ids = {}
@@ -57,11 +46,22 @@ local function open(label, command, ctx, size)
     layout = rex.layout.block{
       flavor = terminal .. ".shell",
       label = label,
-      options = { command = command, cwd = focused_dir(ctx) },
+      options = { command = command, cwd = panes.focused_dir(ctx) },
     },
   }
   if err ~= nil then error(label .. ": " .. tostring(err), 0) end
   return layer
+end
+
+-- Closing a picker hands focus back to the pane it opened from, some time after a new popup took it.
+local function keep_focus(block_id)
+  for _ = 1, 40 do
+    rex.sleep(0.05)
+    if panes.focused_block() ~= block_id then
+      rex.session.focus_block{ block_id = block_id }
+      return
+    end
+  end
 end
 
 -- A small unfocused pane with a spinner; close it with rex.session.close_layer.
@@ -101,7 +101,7 @@ function M.setup()
       title = "tuicr: Review Changes",
       category = "Review",
       run = function(ctx)
-        open("tuicr", { "/bin/sh", "-c", path .. [[
+        open("tuicr", { "/bin/sh", "-c", [[
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
   printf 'tuicr: %s is not a git repository. Press Enter to close.' "$PWD"
   read -r _
@@ -118,9 +118,11 @@ exec tuicr]] }, ctx, popup_size)
       keywords = "pull request pr reviewer requested github gh",
       run = function(ctx)
         local spinner = loading("Loading review requests…")
-        local r, err = rex.exec({ "/bin/sh", "-c", path .. [[
+        local r, err = rex.exec({
+          "/bin/sh", "-c", [[
 exec gh search prs --review-requested=@me --state=open --sort=updated --limit=100 \
-  --json repository,number,title,author,updatedAt,url,isDraft]] }, { timeout = 30 })
+  --json repository,number,title,author,updatedAt,url,isDraft]],
+        }, { timeout = 30, env = { PATH = rex.exec.login_path() } })
         if spinner then rex.session.close_layer{ layer_id = spinner } end
         if r == nil then error("review requests: " .. tostring(err), 0) end
         if not r.ok then error("review requests: " .. ((r.stderr ~= "" and r.stderr) or r.stdout):gsub("%s+$", ""), 0) end
@@ -138,11 +140,8 @@ exec gh search prs --review-requested=@me --state=open --sort=updated --limit=10
         end
         local url = rex.ui.pick{ title = "Review requests · " .. #prs, placeholder = "Filter pull requests", items = items }
         if type(url) ~= "string" then return end
-        -- Closing the picker hands focus back to the pane it opened from, after this popup took it.
-        -- Config actions have no timers, so the popup takes focus back itself once that has happened.
-        open("tuicr", { "/bin/sh", "-c", path .. [[
-(sleep 0.15; rex focus "$REX_BLOCK" >/dev/null 2>&1) &
-exec tuicr pr "$0"]], url }, ctx, popup_size)
+        local layer = open("tuicr", { "tuicr", "pr", url }, ctx, popup_size)
+        keep_focus(layer.block_ids[1])
       end,
     }
 
@@ -151,7 +150,7 @@ exec tuicr pr "$0"]], url }, ctx, popup_size)
       title = "Visor: Toggle",
       category = "Visor",
       run = function(ctx)
-        open("visor", { "/bin/sh", "-c", path .. "exec visor" }, ctx, popup_size)
+        open("visor", { "visor" }, ctx, popup_size)
       end,
     }
   end)

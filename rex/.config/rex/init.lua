@@ -15,3 +15,4 @@ end
 popups.setup()
 require("worktrees").setup()
 require("simstream").setup()
+require("files").setup()
