@@ -1,6 +1,8 @@
+import Accelerate
 import CoreGraphics
 import Foundation
 import ImageIO
+import VideoToolbox
 
 func run(_ arguments: [String]) -> Data? {
   let process = Process()
@@ -100,6 +102,14 @@ final class ContentSlot: @unchecked Sendable {
   private var screen: Content?
   private var menu: Menu?
   private var isDirty = false
+  private var isPaused = false
+
+  func pause(_ isOn: Bool) {
+    condition.withLock {
+      isPaused = isOn
+      condition.signal()
+    }
+  }
 
   func put(_ data: Data) { update(isVisible: menu == nil) { screen = .frame(data) } }
   func show(_ text: String) { update(isVisible: menu == nil) { screen = .message(text) } }
@@ -117,7 +127,7 @@ final class ContentSlot: @unchecked Sendable {
 
   func next() -> Content? {
     condition.withLock {
-      while !isDirty { condition.wait() }
+      while !isDirty || isPaused { condition.wait() }
       isDirty = false
       return menu.map(Content.menu) ?? screen
     }
@@ -263,7 +273,74 @@ final class Capture: @unchecked Sendable {
   }
 }
 
+/// Decodes JPEGs straight to the size they are shown at, on the media engine.
+final class FrameDecoder {
+  private struct Shape: Equatable { let sourceWidth: Int, sourceHeight: Int, width: Int, height: Int }
+  private var shape: Shape?
+  private var format: CMVideoFormatDescription?
+  private var session: VTDecompressionSession?
+
+  deinit { invalidate() }
+
+  /// The frame as BGRA, or nil if it can't be decoded.
+  func decode(_ jpeg: Data, sourceWidth: Int, sourceHeight: Int, width: Int, height: Int) -> CVPixelBuffer? {
+    let shape = Shape(sourceWidth: sourceWidth, sourceHeight: sourceHeight, width: width, height: height)
+    if shape != self.shape { open(shape) }
+    guard let session, let sample = sample(jpeg) else {
+      invalidate()
+      return nil
+    }
+    var decoded: CVPixelBuffer?
+    let status = VTDecompressionSessionDecodeFrame(session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) {
+      _, _, image, _, _ in decoded = image
+    }
+    if status != noErr || decoded == nil { invalidate() }
+    return decoded
+  }
+
+  private func open(_ shape: Shape) {
+    invalidate()
+    CMVideoFormatDescriptionCreate(
+      allocator: nil, codecType: kCMVideoCodecType_JPEG, width: Int32(shape.sourceWidth),
+      height: Int32(shape.sourceHeight), extensions: nil, formatDescriptionOut: &format)
+    guard let format else { return }
+    let output = [
+      kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+      kCVPixelBufferWidthKey: shape.width, kCVPixelBufferHeightKey: shape.height,
+    ] as [CFString: Any]
+    VTDecompressionSessionCreate(
+      allocator: nil, formatDescription: format, decoderSpecification: nil,
+      imageBufferAttributes: output as CFDictionary, outputCallback: nil, decompressionSessionOut: &session)
+    self.shape = shape
+  }
+
+  private func invalidate() {
+    if let session { VTDecompressionSessionInvalidate(session) }
+    session = nil
+    format = nil
+    shape = nil
+  }
+
+  private func sample(_ jpeg: Data) -> CMSampleBuffer? {
+    var block: CMBlockBuffer?
+    var size = jpeg.count
+    CMBlockBufferCreateWithMemoryBlock(
+      allocator: nil, memoryBlock: nil, blockLength: size, blockAllocator: nil, customBlockSource: nil,
+      offsetToData: 0, dataLength: size, flags: 0, blockBufferOut: &block)
+    guard let block, jpeg.withUnsafeBytes({
+      CMBlockBufferReplaceDataBytes(
+        with: $0.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: size)
+    }) == noErr else { return nil }
+    var sample: CMSampleBuffer?
+    CMSampleBufferCreateReady(
+      allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: 1, sampleTimingEntryCount: 0,
+      sampleTimingArray: nil, sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sample)
+    return sample
+  }
+}
+
 final class Screen: @unchecked Sendable {
+  private let decoder = FrameDecoder()
   private let acknowledged = DispatchSemaphore(value: 0)
   private var original = termios()
   private var sequence = 0
@@ -410,21 +487,20 @@ final class Screen: @unchecked Sendable {
       y: ((Double(layout.pixelHeight) - height) / 2).rounded(.down),
       width: width.rounded(.down), height: height.rounded(.down))
 
-    let subsampling = scale <= 0.25 ? 4 : scale <= 0.5 ? 2 : 1
-    let options = [kCGImageSourceSubsampleFactor: subsampling, kCGImageSourceShouldCache: false] as [CFString: Any]
-    guard let image = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) else { return }
+    guard let image = decoder.decode(
+      frame, sourceWidth: Int(imageWidth), sourceHeight: Int(imageHeight),
+      width: Int(target.width), height: Int(target.height))
+    else { return }
     let bytesPerRow = layout.pixelWidth * 4
     var pixels = [UInt8](repeating: 0, count: bytesPerRow * layout.pixelHeight)
     let isDrawn = pixels.withUnsafeMutableBytes { memory in
       guard let context = CGContext(
         data: memory.baseAddress, width: layout.pixelWidth, height: layout.pixelHeight, bitsPerComponent: 8,
-        bytesPerRow: bytesPerRow,
-        space: image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+        bytesPerRow: bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!,
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
       else { return false }
-      context.interpolationQuality = .medium
-      context.setBlendMode(.copy)
-      context.draw(image, in: target)
+      let top = layout.pixelHeight - Int(target.maxY)
+      copy(image, to: memory.baseAddress! + top * bytesPerRow + Int(target.minX) * 4, bytesPerRow: bytesPerRow)
       clearCorners(of: target, in: context)
       return true
     }
@@ -476,6 +552,18 @@ final class Screen: @unchecked Sendable {
     lock.unlock()
     // The terminal answers once it has read the shared memory, which is then safe to remove.
     _ = acknowledged.wait(timeout: .now() + 1)
+  }
+
+  /// Copies a BGRA image as RGBA.
+  private func copy(_ image: CVPixelBuffer, to destination: UnsafeMutableRawPointer, bytesPerRow: Int) {
+    CVPixelBufferLockBaseAddress(image, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+    let width = vImagePixelCount(CVPixelBufferGetWidth(image)), height = vImagePixelCount(CVPixelBufferGetHeight(image))
+    var source = vImage_Buffer(
+      data: CVPixelBufferGetBaseAddress(image), height: height, width: width,
+      rowBytes: CVPixelBufferGetBytesPerRow(image))
+    var output = vImage_Buffer(data: destination, height: height, width: width, rowBytes: bytesPerRow)
+    vImagePermuteChannels_ARGB8888(&source, &output, [2, 1, 0, 3], vImage_Flags(kvImageNoFlags))
   }
 
   private func share(_ pixels: ArraySlice<UInt8>, as name: String) -> Bool {
@@ -550,9 +638,11 @@ guard arguments.count < 2, isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1
 let slot = ContentSlot()
 let screen = Screen()
 let capture = Capture(wanted: arguments.first, slot: slot)
+let tabWatcher = TabWatcher(slot: slot)
 let started = Date()
 
 func quit() -> Never {
+  tabWatcher.stop()
   screen.releaseMemory()
   // Exiting blocks while the terminal has output that a closed pane never reads.
   DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
@@ -580,6 +670,7 @@ let signals = [SIGTERM, SIGHUP, SIGINT, SIGWINCH].map { number in
 }
 
 Thread.detachNewThread { capture.run() }
+tabWatcher.start()
 Thread.detachNewThread {
   while true {
     let content = slot.next()
@@ -591,6 +682,74 @@ Thread.detachNewThread {
       case nil: break
       }
     }
+  }
+}
+
+/// Pauses drawing while the pane's Rex tab is in the background.
+final class TabWatcher: @unchecked Sendable {
+  private struct Event: Decodable {
+    struct Payload: Decodable {
+      struct Inner: Decodable { let type: String }
+      let event: Inner?
+    }
+    let payload: Payload?
+  }
+
+  private struct View: Decodable {
+    struct Window: Decodable {
+      struct Layer: Decodable { let blocks: [Block]? }
+      struct Block: Decodable { let block_id: String }
+      let window_id: String
+      let layers: [Layer]?
+    }
+    let active_window_id: String?
+    let windows: [Window]?
+  }
+
+  private let slot: ContentSlot
+  private let events = Process()
+
+  init(slot: ContentSlot) { self.slot = slot }
+
+  func start() {
+    guard let block = ProcessInfo.processInfo.environment["REX_BLOCK"] else { return }
+    let output = Pipe()
+    events.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    events.arguments = ["rex", "events", "-s", block, "--json"]
+    events.standardInput = FileHandle.nullDevice
+    events.standardOutput = output
+    events.standardError = FileHandle.nullDevice
+    guard (try? events.run()) != nil else { return }
+    Thread.detachNewThread { [self] in
+      slot.pause(isHidden(block))
+      var buffer = Data()
+      while case let data = output.fileHandleForReading.availableData, !data.isEmpty {
+        buffer.append(data)
+        var hasChanged = false
+        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+          let event = try? JSONDecoder().decode(Event.self, from: buffer[buffer.startIndex..<newline])
+          let type = event?.payload?.event?.type
+          hasChanged = hasChanged || type == "active_window_changed" || type == "session_view_changed"
+          buffer = Data(buffer[(newline + 1)...])
+        }
+        if hasChanged { slot.pause(isHidden(block)) }
+      }
+      slot.pause(false)
+    }
+  }
+
+  func stop() {
+    if events.isRunning { events.terminate() }
+  }
+
+  private func isHidden(_ block: String) -> Bool {
+    guard let data = run(["rex", "api", "call", "-s", block, "session.view"]),
+      let view = try? JSONDecoder().decode(View.self, from: data),
+      let window = view.windows?.first(where: { window in
+        (window.layers ?? []).contains { ($0.blocks ?? []).contains { $0.block_id == block } }
+      })
+    else { return false }
+    return window.window_id != view.active_window_id
   }
 }
 
