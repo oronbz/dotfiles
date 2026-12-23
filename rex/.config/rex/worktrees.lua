@@ -132,7 +132,7 @@ function M.setup()
         open_tab(choice, choice:match("([^/]+)$"))
         return
       end
-      local branch = rex.ui.input{ title = "New worktree", placeholder = "branch or slug, e.g. infra/GETT-123-thing", confirm = "Create worktree" }
+      local branch = rex.ui.input{ title = "New worktree", placeholder = "branch or slug, e.g. infra/ABC-123-thing", confirm = "Create worktree" }
       if branch == nil or branch:match("^%s*$") then return end
       local r = run_zsh("gwa", { (branch:gsub("^%s+", ""):gsub("%s+$", "")) }, root)
       if not r.ok then fail("gwa", r) end
