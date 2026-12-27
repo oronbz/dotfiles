@@ -1,6 +1,5 @@
 alias gfom='git fetch origin $(git_main_branch):$(git_main_branch)' # Fast-forward local main from origin
 alias gfomd='git fetch origin && git switch --detach origin/$(git_main_branch)' # Fetch and detach at origin main
-alias gcom='gco $(git_main_branch)' # Checkout the main branch
 alias gwl="git worktree list" # List worktrees
 alias pr="gh pr create --fill" # Open a PR from the commits
 alias prd="gh pr create --fill --draft" # Open a draft PR
