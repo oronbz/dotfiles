@@ -14,7 +14,7 @@ macOS terminal setup. Managed with [GNU Stow](https://www.gnu.org/software/stow/
 | prompt | omz `robbyrussell` |
 | plugins | omz: `git` · `macos` · `eza` · `history-substring-search` · brew: zsh-autosuggestions · zsh-syntax-highlighting · zsh-completions · zsh-you-should-use |
 | tools | fzf · zoxide · eza · bat · lazygit · btop · k9s · yazi |
-| [Rex](https://www.superlogical.com/rex) | terminal multiplexer: plannotator, tuicr and visor popups, worktree tabs (`gwa`/`gwr`, ⇧⌘O), simulator mirror (`simstream`, ⌃⌘I); app look in `rex-settings.plist`, app shortcuts (quick terminal hotkey) in `rex-shortcuts.json` |
+| [Rex](https://www.superlogical.com/rex) | terminal multiplexer: plannotator, tuicr and visor popups, worktree tabs (`gwa`/`gwr`, ⇧⌘O), simulator mirror (`simstream`, ⌃⌘I), Fork on the pane's repo (⇧⌘F); app look in `rex-settings.plist`, app shortcuts (quick terminal hotkey) in `rex-shortcuts.json` |
 | editor | nvim — LazyVim (`nvim`/`lazy`) |
 
 ## Install
@@ -39,7 +39,7 @@ No version manager: node, ruby (`/opt/homebrew/opt/ruby/bin` first in PATH) and 
 zsh/        .zshrc .zprofile .config/zsh/{path,aliases,git,ios,misc}.zsh
 ghostty/    .config/ghostty/config
 herdr/      .config/herdr/{config.toml,agent-picker.sh,clear-pane.sh}
-rex/        .config/rex/{init.lua,files.lua,panes.lua,popups.lua,simstream.lua,worktrees.lua,.luarc.json,types/rex.lua}
+rex/        .config/rex/{init.lua,files.lua,fork.lua,panes.lua,popups.lua,simstream.lua,worktrees.lua,.luarc.json,types/rex.lua}
 git/        .gitconfig .config/git/ignore
 nvim/       .config/LazyVim
 lazygit/
