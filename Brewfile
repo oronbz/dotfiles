@@ -79,6 +79,7 @@ brew "zsh-completions"
 brew "zsh-syntax-highlighting"
 # ZSH plugin that reminds you to use existing aliases for commands you just typed
 brew "zsh-you-should-use"
+cask "font-cousine"
 cask "font-fira-code"
 cask "font-jetbrains-mono"
 cask "font-maple-mono-nf"

@@ -1129,6 +1129,7 @@
 	<key>Workspace.terminalFallbackFontNames</key>
 	<array>
 		<string>Menlo</string>
+		<string>Cousine</string>
 	</array>
 	<key>Workspace.terminalFontName</key>
 	<string>Maple Mono NF</string>
